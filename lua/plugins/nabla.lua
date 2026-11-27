@@ -9,12 +9,69 @@
 -- `colorize_virt` highlighting so numbers/vars/operators are themed, not gray.
 --
 -- latex2text is disabled (render-markdown.lua) so only ONE renderer draws.
--- Unsupported constructs (matrices, \begin{cases}, \binom) are skipped per
--- expression via pcall — the rest of the buffer still renders.
+-- Unsupported constructs (e.g. \binom) are skipped per expression via pcall —
+-- the rest of the buffer still renders.
+--
+-- \begin{cases} is not supported upstream (jbyuki/nabla.nvim#74), so
+-- `patch_cases` injects a "cases" branch into nabla/ascii.lua at load time.
 
 local math_ft = { markdown = true, tex = true, quarto = true }
 local ns = vim.api.nvim_create_namespace("nabla_block_art")
 local enabled = {} ---@type table<integer, boolean>
+
+-- Source inserted into nabla/ascii.lua's `blockexp` dispatch, right before the
+-- "align" branch, so it can use the file-local `grid`, `grid_of_exps` and
+-- `combine_matrix_grid`. Rows get a blank row between them (so the brace has a
+-- middle line for ⎨), columns after the first get a 2-space gap, and a tall
+-- left brace is joined in front.
+local CASES_BRANCH = [[
+      elseif name == "cases" then
+        local cellsgrid = grid_of_exps(exp.content.exps)
+        local spaced = {}
+        for r, row in ipairs(cellsgrid) do
+          if r > 1 then
+            local blank = {}
+            for c = 1, #row do blank[c] = grid:new(1, 1) end
+            spaced[#spaced + 1] = blank
+          end
+          for c = 2, #row do row[c] = grid:new(2, 1):join_hori(row[c]) end
+          spaced[#spaced + 1] = row
+        end
+        local res = combine_matrix_grid(spaced)
+        local mid = math.floor(res.h / 2) + 1
+        local brace = {}
+        for y = 1, res.h do
+          if res.h == 1 then brace[y] = "{"
+          elseif y == 1 then brace[y] = "\u{23A7}"
+          elseif y == res.h then brace[y] = "\u{23A9}"
+          elseif y == mid then brace[y] = "\u{23A8}"
+          else brace[y] = "\u{23AA}" end
+        end
+        res = grid:new(1, res.h, brace):join_hori(grid:new(1, res.h), true):join_hori(res, true)
+        res.my = mid - 1
+        g = res
+
+]]
+local CASES_ANCHOR = '      elseif name == "align" or name == "aligned" then'
+
+-- Replace the loaded nabla.ascii module with a copy that knows "cases". Must
+-- run before anything requires "nabla" (nabla.lua captures nabla.ascii at
+-- require time). If upstream changes the anchor line, warn and keep stock nabla.
+local function patch_cases(dir)
+  local path = dir .. "/lua/nabla/ascii.lua"
+  local src = table.concat(vim.fn.readfile(path), "\n")
+  local s = src:find(CASES_ANCHOR, 1, true)
+  if not s then
+    vim.notify("nabla: cases patch anchor not found; \\begin{cases} disabled", vim.log.levels.WARN)
+    return
+  end
+  local chunk, err = load(src:sub(1, s - 1) .. CASES_BRANCH .. src:sub(s), "@" .. path)
+  if not chunk then
+    vim.notify("nabla: cases patch failed: " .. err, vim.log.levels.WARN)
+    return
+  end
+  package.loaded["nabla.ascii"] = chunk()
+end
 
 -- Port of nabla's local `colorize_virt`: walk the ascii tree `g` and tag each
 -- cell in `cells` (cells[row][col] = { char, hlgroup }) with a highlight.
@@ -220,13 +277,19 @@ local function render(buf)
       local prev_e = 0
       local from = 1
       while true do
+        -- one-line `$$...$$` wins over `$...$` when it starts first, otherwise
+        -- the single-`$` pattern would match the inner pair and leave the
+        -- outer `$` of each side unconcealed
         local s, e = lines[i]:find("%$[^%$]+%$", from)
+        local ds, de = lines[i]:find("%$%$.-%$%$", from)
+        local delim = 1
+        if ds and (not s or ds <= s) then s, e, delim = ds, de, 2 end
         if not s then break end
         from = e + 1
         -- literal text between the previous match (or line start) and this `$`
         disp_col = disp_col + vim.fn.strdisplaywidth(lines[i]:sub(prev_e + 1, s - 1))
         prev_e = e or prev_e
-        local expr = vim.trim(lines[i]:sub(s + 1, e - 1))
+        local expr = vim.trim(lines[i]:sub(s + delim, e - delim))
         local rows, base0 = build_rows(expr)
         if rows then
           local base = base0 + 1 -- 1-indexed baseline row
@@ -290,7 +353,8 @@ return {
   {
     "jbyuki/nabla.nvim",
     ft = { "markdown", "tex", "quarto" },
-    config = function()
+    config = function(plugin)
+      patch_cases(plugin.dir)
       local grp = vim.api.nvim_create_augroup("NablaBlock", { clear = true })
 
       vim.api.nvim_create_autocmd({ "FileType" }, {
