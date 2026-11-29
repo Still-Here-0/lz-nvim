@@ -347,7 +347,18 @@ return {
       backend = "kitty",
       processor = "magick_cli",
       hijack_file_patterns = {},
-      integrations = {}, -- don't auto-render images in markdown; molten drives it
+      -- Don't auto-render images in markdown; molten drives it. An empty table
+      -- would be deep-merged with image.nvim's defaults (which enable these),
+      -- so each default-enabled integration is turned off explicitly. Leaving
+      -- them on makes image.nvim switch windows to render images, which ends
+      -- Visual mode in any window whose buffer differs from the image window's.
+      integrations = {
+        markdown = { enabled = false },
+        asciidoc = { enabled = false },
+        typst = { enabled = false },
+        neorg = { enabled = false },
+        syslang = { enabled = false },
+      },
       max_width = 100,
       max_height = 12,
       max_height_window_percentage = math.huge,

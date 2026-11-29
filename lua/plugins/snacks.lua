@@ -4,8 +4,17 @@ return {
   "folke/snacks.nvim",
   opts = {
     -- On WSL, ConPTY breaks terminal image placement; images open in Windows
-    -- apps instead (see config/autocmds.lua).
-    image = { enabled = vim.fn.has("wsl") == 0 },
+    -- apps instead (see config/autocmds.lua). "formats" replaces snacks'
+    -- default list instead of extending it, so it is the full default list
+    -- plus "svg".
+    image = {
+      enabled = vim.fn.has("wsl") == 0,
+      formats = {
+        "png", "jpg", "jpeg", "gif", "bmp", "webp", "tiff", "heic", "avif",
+        "mp4", "mov", "avi", "mkv", "webm", "pdf", "icns",
+        "svg",
+      },
+    },
     -- Always use markdown for scratch buffers instead of inheriting the
     -- filetype of the current buffer, so one scratch per cwd/branch can hold
     -- both notes and fenced code blocks.
@@ -31,6 +40,8 @@ return {
         explorer = {
           hidden = true,
           ignored = true,
+          -- Notebook actions on the dir/file under the cursor (config/notebook.lua).
+          actions = require("config.notebook").explorer_actions,
           -- Drop the explorer's extra H/I toggles so <a-h>/<a-i> are the only ones.
           win = {
             list = {
@@ -38,6 +49,8 @@ return {
                 ["H"] = false,
                 ["I"] = false,
                 ["<leader>fuo"] = "open_external",
+                ["<leader>jn"] = "notebook_new",
+                ["<leader>jN"] = "notebook_init",
               },
             },
           },

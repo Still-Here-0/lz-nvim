@@ -181,6 +181,22 @@ vim.keymap.set("n", "<leader>fur", function()
   end)
 end, { desc = "Rename matching references" })
 
+-- Pick the single active spell language (English or Brazilian Portuguese).
+vim.keymap.set("n", "<leader>cuc", function()
+  vim.ui.select({ "en", "pt_br" }, {
+    prompt = "Spell language (current: " .. vim.o.spelllang .. ")",
+  }, function(choice)
+    if choice then
+      vim.opt.spelllang = choice
+      vim.notify("Spell language: " .. choice)
+    end
+  end)
+end, { desc = "Change spell language" })
+
+-- :NewNotebook / :InitNotebook, <leader>jn (new) and <leader>jN (initialize an
+-- empty .ipynb). The same keys work in the snacks explorer (plugins/snacks.lua).
+require("config.notebook").setup()
+
 -- Reindex / restart Pyright. Bound only while pyright is attached to the buffer.
 vim.api.nvim_create_autocmd("LspAttach", {
   callback = function(args)

@@ -36,6 +36,10 @@ return {
         if not vim.api.nvim_buf_get_name(buf):match("%.ipynb$") then
           return
         end
+        -- LazyVim loads nvim-lspconfig on BufReadPre, which never fires for a
+        -- notebook: jupytext.nvim reads it in a BufReadCmd. Without it no
+        -- pyright starts for otter's hidden Python buffer (no completion).
+        require("lazy").load({ plugins = { "nvim-lspconfig" } })
         vim.api.nvim_buf_call(buf, function()
           require("quarto").activate()
         end)
@@ -45,6 +49,7 @@ return {
         map("<leader>jc", runner.run_cell, "Run cell")
         map("<leader>ja", runner.run_above, "Run cell and all above")
         map("<leader>jA", runner.run_all, "Run all cells")
+        map("<leader>jC", require("config.notebook").insert_code_cell, "New code cell")
       end
 
       vim.api.nvim_create_autocmd("FileType", {

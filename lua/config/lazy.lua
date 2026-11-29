@@ -51,3 +51,8 @@ require("lazy").setup({
     },
   },
 })
+
+-- Needs snacks to be set up already (done by the call above) and has to be in
+-- place before the first file is read.
+require("config.svg_to_png").setup()
+require("config.math").setup()
